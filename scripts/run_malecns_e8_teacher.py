@@ -127,8 +127,8 @@ def score(a):
     counts=dict(n=0,teacher_correct=0,continuous_correct=0,e8_correct=0,continuous_agree=0,e8_agree=0)
     keys=[];start=time.monotonic();fit_groups={tuple(v) for v in c["fit_groups"]}
     for p in packets(a.manifest):
-        if p["identity"]!=ident or p["split"]!=a.split or p["split"]=="train" or tuple(p["group"]) in fit_groups:
-            raise ValueError("heldout source mismatch/leakage")
+        if p["identity"]!=ident or p["split"]!=a.split or (a.split!="train" and tuple(p["group"]) in fit_groups):
+            raise ValueError("source mismatch/leakage")
         args=dict(steps=ident["steps"],readout_steps=ident["readout_steps"],alpha=ident["alpha"],temperature=ident["temperature"])
         e=p["encoded"].to(a.device)
         y,z=rollout(chart,e,**args);q,zq=rollout(chart,e,quantize=True,**args)
@@ -137,7 +137,7 @@ def score(a):
         counts["e8_correct"]+=int(v==t);counts["continuous_agree"]+=int(u==s);counts["e8_agree"]+=int(v==s)
         # No answer in prefix; paired actual source/reduced keys for later transfer.
         keys.append(dict(index=p["index"],group=p["group"],split=p["split"],prefix=p["expression"],answer=str(t),
-                         teacher_correct=s==t,source_key=p["source_key"].T,continuous_key=z.T.cpu(),e8_key=zq.T.cpu(),
+                         teacher_correct=s==t,continuous_correct=u==t,e8_correct=v==t,source_key=p["source_key"].T,continuous_key=z.T.cpu(),e8_key=zq.T.cpu(),
                          source_logits=p["source_logits"],continuous_logits=y.cpu(),e8_logits=q.cpu()))
         elapsed=time.monotonic()-start
         print(json.dumps(dict(stage="score",examples=counts["n"],rate=counts["n"]/max(elapsed,1e-9))),flush=True)
@@ -148,14 +148,16 @@ def score(a):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=("capture","fit","score"))
+    p.add_argument("action",choices=("capture","fit","score","train-keys"))
     p.add_argument("--device",default="cuda")
     for k in ("graph","dataset","checkpoint","checkpoint-sha","manifest","chart","chart-sha"):p.add_argument("--"+k)
     p.add_argument("--output",required=True);p.add_argument("--split",choices=("train","validation","test"),default="train")
     p.add_argument("--index",type=int,default=0);p.add_argument("--stride",type=int,default=8)
     p.add_argument("--rank",type=int,default=8);p.add_argument("--scale",type=float,default=.05)
     a=p.parse_args()
-    if a.stride<1 or a.rank<8 or a.rank%8 or a.scale<=0:raise ValueError("explicit chart policy")
-    if a.device=="cuda" and not torch.cuda.is_available():raise RuntimeError("native device unavailable")
-    {"capture":capture,"fit":fit,"score":score}[a.action](a)
+    if a.stride<1 or a.rank<8 or a.rank%8 or not np.isfinite(a.scale) or a.scale<=0:raise ValueError("explicit chart policy")
+    if torch.device(a.device).type=="cuda" and not torch.cuda.is_available():raise RuntimeError("native device unavailable")
+    if a.action=="score" and a.split=="train":raise ValueError("use train-keys for fit-only transfer export")
+    if a.action=="train-keys" and a.split!="train":raise ValueError("train-only transfer export")
+    {"capture":capture,"fit":fit,"score":score,"train-keys":score}[a.action](a)
 if __name__=="__main__":main()
