@@ -159,7 +159,7 @@ class LearnerPort(Protocol):
     def key(self,view:dict): ...
 
 
-def run_paired(arena,fly:LearnerPort,lila:LearnerPort,*,driver,max_steps):
+def run_paired(arena,fly:LearnerPort,lila:LearnerPort,*,driver,max_steps,native_argv=None):
     """Both observe same event; only named driver executes a proposal.
     Other agent's counterfactual proposal is retained, not executed.
     No labels passed to either learner; evaluator records outcome separately.
@@ -167,16 +167,26 @@ def run_paired(arena,fly:LearnerPort,lila:LearnerPort,*,driver,max_steps):
     if driver not in ("fly","lila") or max_steps<1 or not fly.identity or not lila.identity:
         raise ValueError("registered ports/driver")
     out=[]
-    for _ in range(max_steps):
+    feedback=None
+    for attempt in range(max_steps):
         f,l=arena.views();o=arena.observe()
+        if feedback is not None:
+            (f if driver=="fly" else l)["previous_check"]=feedback
         fa,fi=fly.propose(f);la,li=lila.propose(l)
         fp=Proposal("fly",Action(fa),o.revision,fi);lp=Proposal("lila",Action(la),o.revision,li)
         out.append(dict(event_ref=f["event_ref"],revision=o.revision,family=o.family,
             fly_identity=fly.identity,lila_identity=lila.identity,fly_key=fly.key(f),lila_key=lila.key(l),
             proposals=[asdict(fp),asdict(lp)],checks=[asdict(check(o,fp)),asdict(check(o,lp))],
             transition=arena.step(fp if driver=="fly" else lp)))
+        out[-1]["attempt"]=attempt
+        checked=check(o,fp if driver=="fly" else lp)
+        feedback=dict(decision=checked.decision.value,reason=checked.reason,
+                      counterexamples=checked.counterexamples)
+        if checked.decision!=Decision.PROMOTED:
+            request=proof_request(o,checked,proposition_ref="simulator:admissible:"+checked.proposal.action.value)
+            out[-1]["proof_request"]=request
+            if native_argv is not None:out[-1]["native_frontier"]=native_frontier(request,native_argv)
         if out[-1]["transition"]["reached"]:break
-        if not out[-1]["transition"]["executed"]:break
     return out
 
 
