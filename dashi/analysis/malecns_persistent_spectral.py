@@ -124,7 +124,7 @@ class PersistentSpectral:
         self.version+=1
         return dict(version=self.version,changed_edges=ids.numel(),rebuilt_pairs=slots.numel(),retained_pairs=self.keys.numel()-slots.numel())
 
-    def run(self,drive,*,operators=None,chunk=16384,callback=None):
+    def run(self,drive,*,operators=None,chunk=16384,callback=None,return_key=False):
         if drive.ndim!=2 or drive.shape[0]!=self.n or drive.dtype!=self.w.dtype or drive.device!=self.w.device or chunk<1:
             raise ValueError("source drive")
         op=self.operators if operators is None else operators
@@ -147,6 +147,8 @@ class PersistentSpectral:
             y=y*real[:,None];x=y.reshape(-1,q,drive.shape[1])
             if t>=self.steps-self.readout_steps:out=out+self.ports[:,ids[real]]@y[real]/self.readout_steps
             if callback is not None:callback(dict(step=t+1,active_nodes=int(real.sum()),active_pairs=slots.numel(),step_debt=self.debt[t]))
+        if return_key:
+            return out,ids[real],y[real].T.contiguous()
         return out
 
     def learning_step(self,drive,target,lr,*,expected_version,loss_fn=None):
