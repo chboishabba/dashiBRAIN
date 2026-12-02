@@ -1,0 +1,36 @@
+# P0: individual memory inverse, spectral recurrence and LILA transfer
+Extends malecns_e8_lila_teacher_p0_20261202.md; retain source POD/DEIM as independent comparator. No empirical closure or claim of lifetime memory recovery.
+
+## Source donors (human methods, not human/fly anatomical equivalence)
+- Horikawa et al., Science 2013, DOI 10.1126/science.1234330: sleep-onset visual category decoding using awake perception training; open data https://kamitanilab.github.io/OpenData/. 2017 hierarchy paper DOI 10.3389/fncom.2017.00004.
+- Wadia et al., Science 2026 DOI 10.1126/science.adt8343: shared object axis code, imagined-object decoding with viewing-trained decoders and feature reconstruction. https://pmc.ncbi.nlm.nih.gov/articles/PMC13215098/
+- Chen et al., Neuron 2026 DOI 10.1016/j.neuron.2026.03.028: waking/sleep contrastive semantic decoder; 135 participants, 15 categories, held-out person top-1 40.02% vs 6.7% chance at coupled slow oscillation/spindle windows. Not unrestricted dream video.
+- Nature Communications DOI 10.1038/s41467-026-75345-6: intracranial ripple-associated dimensionality expansion and theta-gamma coupling, associative recognition in 12 participants. Observational temporal association, not proof of causal physical wave mechanism.
+- DOI 10.1038/s41467-026-74357-6: compressive hippocampo-neocortical retrieval-augmented generation model; conceptual key plus surprising details and prior-dependent reconstruction.
+- DOI 10.1038/s41467-026-69068-x: propagating fMRI waves and sensory/memory task readout.
+- PMID 43078650 (2026-11-24): theta conceptual reinstatement before alpha perceptual feedback in recall.
+- DOI 10.1038/s41467-026-79544-z (2026-11-22): sleep concept reactivation without demonstrated sequence preservation.
+- PMID 42777057 and DOI 10.1038/s41467-025-65541-1: individual autobiographical visual feature geometry and cross-task semantic decoding.
+- Brain-IT arXiv:2510.25976v2; already owned by BrainITConnectomeFMRIWeldExact and PR9. Viewed image decoding, not dream recording.
+
+## Direct biological comparators
+- DOI 10.1038/s41593-026-02381-2: Drosophila latent forgotten trace and context/odour-dependent recovery; false-memory controls required.
+- DOI 10.1038/s41467-025-64379-x: mushroom body transcriptional memory trace during courtship conditioning.
+- DOI 10.1016/j.cub.2025.05.047: changing synaptic ensemble during forgetting.
+- DOI 10.1038/s41467-026-75945-2: fly goal-direction working-memory dynamics in olfactory navigation.
+- DOI 10.1126/science.aee7004: mouse artificial hibernation synaptic engram architecture and retention, structural comparator not fly observation.
+
+## Golden owners and exact weld
+Agda master 522a2906f40a2fa995efdd06fa3afd9974414061: Biology/Levin/{OscillatoryMemoryStorageAdapter,DurableIntegratedState,WaveInterferenceRecruitmentExact,CrossFrequencyEffectiveTopologyExact}, Biology/{TraumaWaveAccessAttractorBridgeExact,GenomeEpigenomeConnectomeBodyMemoryBridge,BrainITConnectomeFMRIWeldExact}, Cognition/PNF/MemoryFibre, NS Fourier convolution. Existing Brain PR9 consumer_retention finite collision audit supplies runtime seam. These modules include finite witnesses and boundaries, not a proved inverse of a microscopic individual.
+
+Carrier X=(G,W,z,m,b,e), learned histories h; observation O_j=H_j(Phi_h(X0)) with modality/missingness and specimen identity. Maintain feasible history equivalence classes; no label leakage; report emptiness, ambiguity, or unique consumer value within the registered finite candidate domain. Distinguish content/order, durable state/access gate, and original experience/generative prior. New observation intersects candidate sets; if two compatible histories differ for consumer C, return a collision witness. Exact finite certificate: C factors through O iff all O-fibre pairs have equal C. Reuse consumer_retention rather than new parallel ontology. Synthetic proof checks do not authorize empirical recovery.
+
+## Executable cuts and independent acceptance
+1. Fit train-only local spectral chart on actual directed KAIST trained edge carrier, rows=post, cols=pre. Compare C2/C3/C3^2, circulant C8 and E8 quantization independently. Preserve signed edge mask, both endpoint IDs, exact residual with source-word fallback for bitwise reopen. Full spectrum alone is not compression. Count all coefficients, bases, mask, indexing and cold bytes; compare compressed sparse raw baseline. Never build dense 166700-square matrix. Native GPU default, bounded checkpoints, no CI.
+2. Execute spectral blocks directly with off-diagonal coupling and graph masks; compare sparse teacher and continuous POD/DEIM. Nonlinear tanh mode coupling via validated polynomial/convolution or exact local decode. Account for nonnormal transient growth: per-step defect d_t and local Lipschitz bound L_t imply e_{t+1} <= L_t e_t + d_t. Score consumer margins, path and intervention differences, not energy alone. Selective reopen versus always reopen and no reopen; full residual preserves source, not necessarily cheap inference.
+3. Register blinded artificial histories (same architecture/initial seed, changed training pairs, order, omission, reversal, sham; additional seed-held-out generalization). Separate experiment history labels from model inputs. Decode final weights only, then add checkpoint trajectory, then cue-driven dynamics. Controls: random initialization, common answer distributions, shuffled labels, prior-only and full-weight decoder. Report held-out history classification, sequence/association accuracy, calibrated ambiguity and failure. Actual upstream checkpoint required for paper reproduction; new trained histories are distinct experiments.
+4. Fly assay: paired/unpaired odour, context switch, forgetting, true and false reminders, reversal, retained-vs-expressed trace. Freeze perception-trained stimulus code before retrieval test; test held-out cue combinations, intervention outcomes and absent stimulus identity. Anatomical, functional, molecular and body observations separate; matched individual linkage is required for individual-memory claims. Use published labelled cohort experiments as calibration, not evidence of the MaleCNS specimen's experiences. For destructive connectomics pair pre-fixation known learning/behaviour and post-fixation anatomy; missing measurements remain explicit.
+5. Human-method replay: open dream data train perception/test sleep; compare coarse semantic vs fine sensory targets, report condition/split and prior-only baselines. Sleep EEG contrastive decoder and ripple/cross-frequency data where accessible; subject-held-out and time-window-held-out. Do not assert human rhythms have same frequencies or anatomy in fly. Generative image is an inferred reconstruction, not literal historical record.
+6. Transfer to LILA: key/phase/residual geometry and transition interventions using matched causal anchors; compare frozen receiver, persistent student, answer-only distillation, scrambled phase and equal-byte controls; donor absent at test. Only claim learned skill at registered unseen-task acceptance, individual biological memory only with matched evidence.
+
+Status: research and execution roadmap source-written. No new code, human datasets, trained checkpoint, GPU benchmark, Agda typecheck or biological history inference executed by this commit.
