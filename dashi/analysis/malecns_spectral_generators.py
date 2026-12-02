@@ -87,6 +87,9 @@ class GeneratorMemory:
         else:angle=(k[:,None]*k[None,:]).to(w.dtype)*(-2*math.pi/q)
         self.phase=torch.polar(torch.ones_like(angle),angle)
         self.diag=self._diagonal(self.gen)
+        if not torch.isfinite(self.diag).all():raise ValueError("overflow initial spectrum")
+        exc=self.res_gen>=0
+        if exc.any() and not torch.isfinite(self.res[exc]-self.gen[self.res_gen[exc]]).all():raise ValueError("overflow initial residual")
         self.transitions=[];prev=rows.new_empty(0)
         for cur in self.blocks:
             dst,dk=positions(cur,self.gpairs//nb);src,sk=positions(prev,self.gpairs%nb)
@@ -108,7 +111,7 @@ class GeneratorMemory:
         w[self.cold_ids]=self.cold;w[self.tied_ids]=self.gen[self.tied_gen];w[self.res_ids]=self.res
         return w
 
-    def run(self,drive,*,gen=None,res=None,chunk=16384,return_key=False):
+    def run(self,drive,*,gen=None,res=None,chunk=16384,return_key=False,callback=None):
         if drive.ndim!=2 or drive.shape[0]!=self.n or drive.dtype!=self.gen.dtype or drive.device!=self.gen.device or chunk<1:
             raise ValueError("drive")
         g=self.gen if gen is None else gen;r=self.res if res is None else res
@@ -137,6 +140,7 @@ class GeneratorMemory:
             z=((1-self.alpha)*oldx+self.alpha*torch.tanh(act+d))*real[:,None]
             x=z.reshape(-1,q,drive.shape[1])
             if t>=self.steps-self.readout_steps:out=out+self.ports[:,ids[real]]@z[real]/self.readout_steps
+            if callback is not None:callback(dict(step=t+1,active_nodes=int(real.sum()),spectral_pairs=p.numel(),residual_edges=ri.numel(),step_debt=self.debt[t]))
         if return_key:return out,ids[real],z[real].T.contiguous()
         return out
 
