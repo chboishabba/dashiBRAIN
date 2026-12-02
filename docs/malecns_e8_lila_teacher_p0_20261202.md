@@ -1,0 +1,76 @@
+# P0 full MaleCNS executable teacher → E8 → LILA
+Supersedes mechanism-only transfer priority. Cho/Kang/Kim arXiv:2610.10014
+(Oct 7 2026), upstream https://github.com/joonghui0926/drosophila-connectome-cognitive-tasks
+commit 68eb83160a5f5bd5c148d0fe8a58c36ef1425d7f.
+Berg et al DOI 10.1016/j.cell.2026.08.015; preserve upstream MIT and
+dataset attribution. Source exact annotated graph 166700 neurons,
+25582938 directed edges, 124177617 contacts, 101 self edges, includes
+isolates. Do not substitute earlier 164740-neuron region experiment.
+Rows post, cols pre (our prior loader uses pre/post). Fixed interfaces,
+trainable theta per edge with indegree normalization; counts are topology
+metadata, not learned weights. Addition 3584/775/792 train/val/test;
+reported 92.77 vs 67.93% rewire. Language fixed 100 words and paired
+order reversal 61.59 vs 44.17%. Separate models; not fly memories.
+Minnick et al arXiv:2610.33881 Oct24 navigation and associative reversal;
+cyborg fly arXiv:2611.31644 Nov23 engineered-actuator controls;
+Shiu et al Nature DOI 10.1038/s41586-024-07763-9 separate FlyWire
+reference. Reproduce each named carrier separately, not a mixed graph.
+
+## First source-written executable cut (addition)
+Use upstream flystudy download/prepare and train-addition with published
+config/seeds (README), selected checkpoint-best.pt, no fake weights.
+Upstream CUDA training campaign is not yet reproduced on gfx803;
+test sparse native edge backend first, bounded microbatch changes are
+a distinct registration, not paper-equivalent. Do not trigger CI.
+scripts/run_malecns_e8_teacher.py uses installed exact upstream
+source blobs, exact graph hash and checkpoint dataset correspondence.
+capture one indexed example per process with --graph DIR --dataset
+FILE --checkpoint FILE --checkpoint-sha SHA --split train --index I
+--output PACKET; --stride 8 by default. Original teacher logits/state
+checked against independent upstream forward, signed recurrence actual.
+Capture train/validation/test separately, output immutable. Each phase
+externally timeout 90s; completed packets persist; long single capture
+can time out (no mid-trajectory resume yet). No full-scale run executed.
+Manifest is JSON list of {path,sha256} exact packet files.
+fit --graph ... --dataset ... --checkpoint ... --checkpoint-sha ...
+--manifest TRAIN.json --rank 8 --scale .05 --output CHART.pt.
+Fit POD Q and nonlinear U only on training state/activation snapshots.
+DEIM sampled rows S, M=Q^T U (U_S)^-1, C=(AQ)_S, B exact sampled
+input and R=original readout Q. Actual trained signed source edge
+weights in C. z'=(1-alpha)z+alpha M tanh(Cz+Bu). This is a truly
+reduced recurrent executor, not full graph plus output compression.
+E8 control nearest D8 union D8+half coset per eight coordinates,
+quantize every recurrent step. Continuous POD/DEIM control required;
+rank and scale chosen on validation, never test. Fit stores Q and
+sites for reconstruction, compact inference uses M,C,B,R only.
+Q is not itself an E8 lattice proof. E8 rounding stores float words,
+no compressed bit rate or intrinsic E8 advantage asserted.
+score --chart CHART.pt --chart-sha SHA --manifest VAL.json
+--split validation --output SCORES.pt; identical frozen chart on test
+after registration. Score task accuracy and teacher agreement, export
+paired original and reduced final hidden keys with same causal expression.
+This is first bounded addition cut, not full reproduction, language
+adapter, graph-hierarchical adaptive reopening, or student transfer.
+Need separate scalar quantization, random basis, matched topology,
+rank 8/24/48 ladders and true byte/latency cost, source step residual
+and port certification, stronger training split completeness checks.
+No adaptive refinement claims: residual source state retained in capture,
+fine reopen and recursive graph contraction remain next implementation.
+
+## Transfer reverse-solve
+Use Leech PR5 actual Plato centered rotation/scale, train-only
+same causal expression/event anchor and disjoint groups, dev
+functional layer selection. First compare uncompressed teacher key
+vs continuous reduced vs E8 reduced key, recipient self-swap, random/
+shuffled map, text-only and answer-distillation controls. Correct
+anchor pairs require actual donor/recipient behavior on training;
+never align by answer labels alone or expose answer in prefix.
+Frozen interventions first, then persistent student key objective
+and ordinary generation with donor absent. If recipient lacks
+decoder/transition capability, train matched task port, separate
+representation reuse from newly learned skill. Score unseen operand
+pairs and heldout channel pairs/reversal; biological sensory
+association task requires explicit sensory port, cannot equate
+English label with experience. Learn action/transition geometry
+with matched interventions, not only terminal logits. Transfer
+the executable circuit knowledge, not claim recovered fly lifetime memory.
