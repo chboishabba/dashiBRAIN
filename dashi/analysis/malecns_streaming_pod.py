@@ -4,7 +4,6 @@ The snapshot matrix is supplied as aligned host blocks; no full snapshot
 tensor on GPU. This is numerical Gram POD, not exact integer arithmetic.
 """
 import torch
-from .malecns_e8_teacher import interpolation_sites
 
 @torch.no_grad()
 def gram_interval(x,phi,lo,hi,device,*,row_chunk=2048):
@@ -53,7 +52,7 @@ def basis_interval(x,phi,coeff,lo,hi,device,*,row_chunk=2048):
     return torch.cat(qs),torch.cat(us)
 
 @torch.no_grad()
-def finish_basis(parts,n,rank,device,*,row_chunk=2048,gram_tol=1e-4,pivot_workspace_bytes=1024*1024*1024):
+def finish_basis(parts,n,rank,device,*,row_chunk=2048,gram_tol=1e-4,pivot_workspace_bytes=2*1024*1024*1024):
     # Host basis and nonlinear basis, bounded device row workspaces.
     q=torch.empty((n,rank),dtype=torch.float32);u=torch.empty_like(q)
     cursor=0
@@ -76,7 +75,20 @@ def finish_basis(parts,n,rank,device,*,row_chunk=2048,gram_tol=1e-4,pivot_worksp
     # allocate another); it is a logical workspace gate, not peak VRAM.
     if 3*n*rank*8>pivot_workspace_bytes:
         raise ValueError("DEIM resident workspace budget; smaller rank or staged pivot required")
-    sites=interpolation_sites(u.to(device)).cpu()
+    residual=u.to(device=device,dtype=torch.float64)
+    sites=[]
+    for _ in range(rank):
+        # Same greedy pivot as the original owner; squared row norm
+        # via batched dot avoids retaining a second squared matrix.
+        score=torch.einsum("ij,ij->i",residual,residual)
+        if sites:score[torch.stack(sites)]=-1
+        j=score.argmax();v=residual[j].clone();norm=v.norm()
+        if float(norm)<=1e-10:raise ValueError("singular sampled basis")
+        v=v/norm;sites.append(j)
+        # Rank-one update in-place; no expanded outer-product tensor.
+        residual.addr_(residual@v,v,alpha=-1)
+    sites=torch.stack(sites).cpu()
+    del residual
     sampled=u[sites].to(device=device,dtype=torch.float64)
     M=torch.linalg.solve(sampled.T,cross.T).T.float().cpu()
     if not torch.isfinite(M).all():raise ValueError("nonfinite nonlinear map")
