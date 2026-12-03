@@ -8,6 +8,7 @@ from pathlib import Path
 import torch
 from dashi.io.malecns_loader import load_malecns_graph
 from dashi.analysis.malecns_spike_source import SpikeSource
+from dashi.analysis.malecns_conductance_shadow import ConductanceShadow
 from scripts.run_malecns_e8_teacher import sha,save
 
 def pin(base,r):
@@ -60,6 +61,7 @@ def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
         raise ValueError("bounded episode shard")
     mp=pin(base,s["model"]);model=json.loads(mp.read_bytes());device=gpu()
     e,addr,feat,gain,ids=engine(model,mp.parent,device)
+    shadow=ConductanceShadow(e,**model["conductance_shadow"]) if "conductance_shadow" in model else None
     bank=read(base,s["word"]);episodes=[v for v in bank if v["id"]==s["episode_id"]]
     if len(episodes)!=1:raise ValueError("unique timed word")
     ep=episodes[0];r=ep["records"]
@@ -73,25 +75,34 @@ def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
             or (i and (r[i-1]["terminal"] or r[i-1]["next_tick"]!=v["tick"] or r[i-1]["next_observation"]!=v["observation"]))
             for i,v in enumerate(r)):raise ValueError("exact physics clock and causal observations")
     # No event emitted after the last predicting boundary is needed.
-    final=ticks[-1];state=e.reset();prior=None
+    final=ticks[-1];state=(shadow or e).reset();prior=None
     if (parent is None)!=(parent_sha is None):raise ValueError("parent identity")
     if parent is not None:
         if sha(parent)!=parent_sha:raise ValueError("parent bytes")
         q=torch.load(parent,map_location="cpu",weights_only=True)
-        if q["schema"]!="malecns.spike-shard.v1" or q["manifest_sha"]!=manifest_sha or q["end"]>=final:
+        if q["schema"]!="malecns.spike-shard.v1" or q["manifest_sha"]!=manifest_sha or q["end"]>=final or q.get("refinement_required") is not None:
             raise ValueError("same unfinished episode")
         state={k:v.to(device) if isinstance(v,torch.Tensor) else v for k,v in q["state"].items()}
         if state["tick"]!=q["end"] or not 0<=state["tick"]<final:raise ValueError("carried boundary")
+        if ("q" in state)!=bool(shadow) or ("error" in state)!=bool(shadow):raise ValueError("same physical refinement state")
         prior=parent_sha
     begin=state["tick"];end=min(final,begin+max_ticks);ts=[];ns=[];work=0;events=0
-    j=0;drive=e.w.new_zeros(e.n);old=-1
+    j=0;drive=e.w.new_zeros(e.n);old=-1;refusal=None;ambiguous=None;max_bound=0.;max_shunt=0.
     while state["tick"]<end:
         if time.monotonic()-started>=soft:break
         t=state["tick"]
         while j+1<len(ticks) and ticks[j+1]<=t:j+=1
         if j!=old:
             obs=e.w.new_tensor(r[j]["observation"]);drive.zero_();drive.index_add_(0,addr,gain*obs[feat]);old=j
-        fired,n=e.step(state,drive);work+=n
+        if shadow is None:
+            fired,n=e.step(state,drive);work+=n
+        else:
+            nxt,fired,receipt=shadow.step(state,drive)
+            work+=receipt["edge_actions"]
+            max_bound=max(max_bound,receipt["max_error_mv"]);max_shunt=max(max_shunt,receipt["max_shunt"])
+            if nxt is None:
+                refusal=receipt;ambiguous=fired.cpu();break
+            state=nxt
         if fired.numel():
             events+=fired.numel()
             if events>2_000_000:raise ValueError("spike shard event budget")
@@ -100,7 +111,7 @@ def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
             elapsed=max(time.monotonic()-started,1e-9)
             print(json.dumps(dict(tick=state["tick"],total=final,rate=(state["tick"]-begin)/elapsed,
                 eta_seconds=(final-state["tick"])*elapsed/(state["tick"]-begin),edge_actions=work)),flush=True)
-    if state["tick"]==begin:raise TimeoutError("no progress before deadline")
+    if state["tick"]==begin and refusal is None:raise TimeoutError("no progress before deadline")
     torch.cuda.synchronize()
     save(out,dict(schema="malecns.spike-shard.v1",manifest_sha=manifest_sha,parent_sha=prior,
         model_sha=s["model"]["sha256"],word_sha=s["word"]["sha256"],episode_id=ep["id"],
@@ -109,7 +120,9 @@ def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
         neurons=torch.cat(ns) if ns else torch.empty(0,dtype=torch.long),
         node_count=len(ids),edge_actions=work,seconds=time.monotonic()-started,
         peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
-        signal_kind="simulated_spikes"))
+        signal_kind="simulated_spikes",conductance_shadow=shadow is not None,
+        refinement_required=refusal,ambiguous_neurons=ambiguous,max_shadow_bound_mv=max_bound,
+        max_shadow_shunt=max_shunt,floating_point_certified=False))
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("stage",choices=("compile","run"))
