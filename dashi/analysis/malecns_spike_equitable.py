@@ -1,7 +1,7 @@
 """Weighted incoming-equitable refinement of the registered spike graph.
 Classical equitable partitions / balanced synchrony; DASHI source weld.
 CPU sparse preparation, exact integer dyadic sums of scaled IEEE weights.
-No dense neuron-square, no approximate merge, no physical calibration.
+No dense neuron-square; bounded approximate cuts carry explicit defects.
 """
 import math
 import numpy as np
@@ -52,7 +52,7 @@ def row(a,j):
 def refine(ptr,dst,w,ports,pop,*,max_rounds=32,progress=None,cut_depth=None):
     """Ports are per-neuron sorted multisets of (feature, exact gain word).
     Preserves population labels incl -1 and both nonnegative edge channels.
-    Returns only a stable partition; capped unfinished refinement refuses.
+    Exact mode refuses unfinished refinement; cut_depth admits a bounded coarse cut.
     """
     ptr=np.asarray(ptr,dtype=np.int64);dst=np.asarray(dst,dtype=np.int64)
     n=len(ptr)-1;pop=np.asarray(pop,dtype=np.int64)
@@ -78,7 +78,7 @@ def refine(ptr,dst,w,ports,pop,*,max_rounds=32,progress=None,cut_depth=None):
         colour=new
     first=np.full(k,n,dtype=np.int64);np.minimum.at(first,colour,np.arange(n))
     mult=np.bincount(colour,minlength=k)
-    # Each row of a,b equals its representative row by stability. Build
+    # Exact mode has identical rows; coarse mode keeps representative rows and a defect. Build
     # pre-block -> post-block CSR; retain positive/negative duplicates.
     ar=a[first].tocoo();br=b[first].tocoo()
     rs=np.concatenate((ar.col,br.col)).astype(np.int64)
@@ -108,7 +108,7 @@ def port_words(model,ids,dtype):
     # Preserve order as a conservative extra constraint on float reduction.
     return ports
 
-def compile_registered(model,graph,pop,max_rounds=32,progress=None):
+def compile_registered(model,graph,pop,max_rounds=32,progress=None,cut_depth=None):
     from .malecns_spike_source import registered_engine
     e,addr,feat,gain,ids=registered_engine(model,graph,"cpu")
     ports=port_words(model,ids,e.w.dtype)
