@@ -75,3 +75,23 @@ def anchored_basis_rows(x,phi,a,coef,device,*,row_chunk=2048):
         qs.append(torch.cat((aa,(xx-aa@h)@vx),1).float().cpu())
         us.append((pp@vp).float().cpu())
     return torch.cat(qs),torch.cat(us)
+
+
+@torch.no_grad()
+def anchor_projection_error(q,packet,device,*,row_chunk=2048):
+    """Independent measured Q Q^T A - A after FP32 basis publication.
+    No full neuron-by-rank temporary on device. Absolute column norm.
+    """
+    if q.device.type!="cpu" or q.ndim!=2 or q.shape[0]!=packet["n"] or row_chunk<1:
+        raise ValueError("published basis")
+    ids,A=packet["ids"],packet["A"];k=A.shape[1]
+    cross=torch.zeros((q.shape[1],k),dtype=torch.float64,device=device)
+    for lo in range(0,ids.numel(),row_chunk):
+        hi=min(lo+row_chunk,ids.numel())
+        cross.addmm_(q[ids[lo:hi]].to(device=device,dtype=cross.dtype).T,A[lo:hi].to(device))
+    err=torch.zeros(k,dtype=cross.dtype,device=device)
+    for lo in range(0,q.shape[0],row_chunk):
+        hi=min(lo+row_chunk,q.shape[0])
+        diff=q[lo:hi].to(device=device,dtype=cross.dtype)@cross-rows(packet,lo,hi).to(device)
+        err+=diff.square().sum(0)
+    return float(err.sqrt().max())
