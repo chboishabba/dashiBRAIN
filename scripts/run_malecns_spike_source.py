@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 from dashi.io.malecns_loader import load_malecns_graph
 from dashi.analysis.malecns_spike_source import SpikeSource
-from dashi.analysis.malecns_conductance_shadow import ConductanceShadow
+from dashi.analysis.malecns_conductance_shadow import ConductanceShadow, ConductanceReference
 from scripts.run_malecns_e8_teacher import sha,save
 
 def pin(base,r):
@@ -61,7 +61,14 @@ def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
         raise ValueError("bounded episode shard")
     mp=pin(base,s["model"]);model=json.loads(mp.read_bytes());device=gpu()
     e,addr,feat,gain,ids=engine(model,mp.parent,device)
-    shadow=ConductanceShadow(e,**model["conductance_shadow"]) if "conductance_shadow" in model else None
+    if "conductance_shadow" in model and "conductance_reference" in model:
+        raise ValueError("one registered physical model lane")
+    mode="current";shadow=None
+    if "conductance_shadow" in model:
+        mode="shadow";shadow=ConductanceShadow(e,**model["conductance_shadow"])
+    elif "conductance_reference" in model:
+        mode="reference";shadow=ConductanceReference(e,**model["conductance_reference"],
+            **{k:model["lif"][k] for k in ("dt","tau_m","tau_s")})
     bank=read(base,s["word"]);episodes=[v for v in bank if v["id"]==s["episode_id"]]
     if len(episodes)!=1:raise ValueError("unique timed word")
     ep=episodes[0];r=ep["records"]
@@ -84,7 +91,8 @@ def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
             raise ValueError("same unfinished episode")
         state={k:v.to(device) if isinstance(v,torch.Tensor) else v for k,v in q["state"].items()}
         if state["tick"]!=q["end"] or not 0<=state["tick"]<final:raise ValueError("carried boundary")
-        if ("q" in state)!=bool(shadow) or ("error" in state)!=bool(shadow):raise ValueError("same physical refinement state")
+        if ("q" in state)!=bool(shadow) or ("error" in state)!=bool(shadow) or q.get("physical_model","current")!=mode:
+            raise ValueError("same physical refinement state")
         prior=parent_sha
     begin=state["tick"];end=min(final,begin+max_ticks);ts=[];ns=[];work=0;events=0
     j=0;drive=e.w.new_zeros(e.n);old=-1;refusal=None;ambiguous=None;max_bound=0.;max_shunt=0.
@@ -120,7 +128,7 @@ def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
         neurons=torch.cat(ns) if ns else torch.empty(0,dtype=torch.long),
         node_count=len(ids),edge_actions=work,seconds=time.monotonic()-started,
         peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
-        signal_kind="simulated_spikes",conductance_shadow=shadow is not None,
+        signal_kind="simulated_spikes",physical_model=mode,conductance_shadow=mode=="shadow",
         refinement_required=refusal,ambiguous_neurons=ambiguous,max_shadow_bound_mv=max_bound,
         max_shadow_shunt=max_shunt,floating_point_certified=False))
 
