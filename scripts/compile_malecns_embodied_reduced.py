@@ -61,6 +61,8 @@ def main():
         basis=packet["basis"];count=source["weights"].numel()
         if not a.ports:raise ValueError("bind sensory addresses before compiling intervals")
         ports=json.loads(Path(a.ports).read_text());ports_sha=sha(a.ports)
+        if packet.get("anchors_sha") and packet.get("ports_sha")!=ports_sha:
+            raise ValueError("anchored basis port identity")
         inv=torch.empty_like(order);inv[order]=torch.arange(order.numel())
         def remap(ids):
             if not ids or len(set(ids))!=len(ids) or any(type(i)is not int or not 0<=i<order.numel() for i in ids):
@@ -86,6 +88,7 @@ def main():
             save(a.output,dict(schema="cns.compact.embodied.v1",source_sha=a.source_sha,
                 source=ident,basis_sha=a.basis_sha,slab_manifest_sha=sha(a.slabs),
                 ports_sha=sha(a.ports),ports=ports,chart=chart,
+                anchors_sha=packet.get("anchors_sha"),anchor_rank=packet.get("anchor_rank",0),
                 source_parity=False,biological_equivalence=False))
     print(json.dumps(dict(stage=a.stage,seconds=time.monotonic()-t)),flush=True)
 
