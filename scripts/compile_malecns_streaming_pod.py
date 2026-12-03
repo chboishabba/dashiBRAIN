@@ -32,9 +32,12 @@ def main():
     if sha(a.bank)!=a.bank_sha:raise ValueError("snapshot manifest bytes")
     entries=json.loads(Path(a.bank).read_text());seen=set();bank=[];columns=0
     for e in entries:
-        v=load(e["path"],e["sha256"]);key=(v["split"],v["index"])
-        if (v["schema"]!="malecns.teacher.addition.v1" or v["identity"]!=source["identity"]
-                or v["split"]!="train" or v["source_parity"] is not True or key in seen
+        v=load(e["path"],e["sha256"])
+        embodied=v["schema"]=="malecns.teacher.embodied.v1"
+        key=(v["schema"],v.get("trace_sha"),v["split"],v["index"])
+        source_ok=(v.get("source_sha")==a.source_sha and v.get("source_replay") is True) if embodied else (v["schema"]=="malecns.teacher.addition.v1" and v.get("source_parity") is True)
+        if (not source_ok or v["identity"]!=source["identity"]
+                or v["split"]!="train" or key in seen
                 or v["x"] is None or v["phi"] is None or v["x"].shape!=v["phi"].shape
                 or v["x"].shape[0]!=n):raise ValueError("train source snapshot")
         seen.add(key);bank.append(v);columns+=v["x"].shape[1]
