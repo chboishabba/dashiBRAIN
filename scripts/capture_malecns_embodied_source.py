@@ -56,6 +56,7 @@ def main():
             dt=time.monotonic()-start
             print(json.dumps(dict(edges=hi,total=w.numel(),rate=hi/max(dt,1e-9),
                 eta=(w.numel()-hi)*dt/max(hi,1))),flush=True)
+    unforced=torch.tanh(v)
     v.index_add_(0,sensor,u)
     phi=torch.tanh(v);alpha=s["identity"]["alpha"]
     x=(1-alpha)*x+alpha*phi
@@ -64,7 +65,7 @@ def main():
     save(a.output,dict(schema="malecns.teacher.embodied.v1",identity=s["identity"],
         source_sha=a.source_sha,trace_sha=a.trace_sha,ports_sha=a.ports_sha,
         family=trace["family"],split="train",index=a.step,previous_sha=a.previous_sha,
-        x=x.cpu()[inv],phi=phi.cpu()[inv],source_replay=True,source_parity=False,
+        x=x.cpu()[inv],phi=phi.cpu()[inv],phi_unforced=unforced.cpu()[inv],source_replay=True,source_parity=False,
         seconds=time.monotonic()-start))
 
 if __name__=="__main__":main()
