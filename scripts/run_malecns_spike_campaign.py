@@ -44,11 +44,15 @@ def main():
                 if prev:cmd+=["--parent",str(prev),"--parent-sha",parent]
                 subprocess.run(cmd,check=True,timeout=a.timeout);new+=1
                 q=torch.load(dest,map_location="cpu",weights_only=True,mmap=True)
-                if q["schema"]!="malecns.spike-shard.v1" or q["manifest_sha"]!=ms or q["parent_sha"]!=parent or q["begin"]!=end or not end<q["end"]<=q["final"]:
+                if q["schema"]!="malecns.spike-shard.v1" or q["manifest_sha"]!=ms or q["parent_sha"]!=parent or q["begin"]!=end or not end<=q["end"]<=q["final"] or (q["end"]==end and q.get("refinement_required") is None):
                     raise ValueError("child chain identity")
-                r=dict(manifest_sha=ms,parent_sha=parent,begin=end,end=q["end"],final=q["final"],sha256=sha(dest));del q
+                r=dict(manifest_sha=ms,parent_sha=parent,begin=end,end=q["end"],final=q["final"],sha256=sha(dest),refinement_required=q.get("refinement_required"));del q
                 publish(receipt,r)
             if final is None:final=r["final"]
+            if r.get("refinement_required") is not None:
+                if not end<=r["end"]<final or r["final"]!=final:raise ValueError("refused prefix extent")
+                print(json.dumps(dict(status="refinement_required",tick=r["end"],receipt=r,checkpoint=str(dest))),flush=True)
+                return
             if not end<r["end"]<=final or r["final"]!=final:raise ValueError("clock extent")
             end=r["end"];parent=r["sha256"];prev=dest
             chain.append(dict(path=str(dest),sha256=parent))
