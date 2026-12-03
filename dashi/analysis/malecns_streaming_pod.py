@@ -53,7 +53,7 @@ def basis_interval(x,phi,coeff,lo,hi,device,*,row_chunk=2048):
     return torch.cat(qs),torch.cat(us)
 
 @torch.no_grad()
-def finish_basis(parts,n,rank,device,*,row_chunk=2048,gram_tol=1e-4):
+def finish_basis(parts,n,rank,device,*,row_chunk=2048,gram_tol=1e-4,pivot_workspace_bytes=1024*1024*1024):
     # Host basis and nonlinear basis, bounded device row workspaces.
     q=torch.empty((n,rank),dtype=torch.float32);u=torch.empty_like(q)
     cursor=0
@@ -70,26 +70,13 @@ def finish_basis(parts,n,rank,device,*,row_chunk=2048,gram_tol=1e-4):
         qg.addmm_(x.T,x);ug.addmm_(p.T,p);cross.addmm_(x.T,p)
     defect=max(float((qg-eye).abs().max()),float((ug-eye).abs().max()))
     if not defect<=gram_tol:raise ValueError("basis orthogonality unpaid")
-    # Stream greedy DEIM residual-row pivots. Keep only rank selected
-    # orthonormal row directions on device. Recompute residual slabs
-    # rather than holding a neuron-by-rank device residual workspace.
-    dirs=[];sites=[]
-    for _ in range(rank):
-        best=-1.;idx=None;bestv=None
-        d=torch.stack(dirs) if dirs else None
-        for a in range(0,n,row_chunk):
-            b=min(a+row_chunk,n)
-            p=u[a:b].to(device=device,dtype=torch.float64)
-            if d is not None:
-                for _pass in range(2):p=p-(p@d.T)@d
-            score=p.square().sum(-1)
-            for j in sites:
-                if a<=j<b:score[j-a]=-1
-            val,i=score.max(0);v=float(val);j=int(i)
-            if v>best:best=v;idx=a+j;bestv=p[j].clone()
-        if idx is None or best<=1e-20:raise ValueError("singular sampled basis")
-        sites.append(idx);dirs.append(bestv/bestv.norm())
-    sites=torch.tensor(sites,dtype=torch.long)
+    # Paper 9 resident workspace pattern: reuse one FP64 residual
+    # instead of recomputing all earlier pivot projections for each row.
+    # This cap charges the two main residual-sized tensors (update may
+    # allocate another); it is a logical workspace gate, not peak VRAM.
+    if 3*n*rank*8>pivot_workspace_bytes:
+        raise ValueError("DEIM resident workspace budget; smaller rank or staged pivot required")
+    sites=interpolation_sites(u.to(device)).cpu()
     sampled=u[sites].to(device=device,dtype=torch.float64)
     M=torch.linalg.solve(sampled.T,cross.T).T.float().cpu()
     if not torch.isfinite(M).all():raise ValueError("nonfinite nonlinear map")
