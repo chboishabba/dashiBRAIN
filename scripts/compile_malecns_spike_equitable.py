@@ -30,7 +30,13 @@ def main():
         raise ValueError("same registered source and population")
     def progress(rounds,classes):
         print(json.dumps(dict(round=rounds,classes=classes,source_nodes=len(order),seconds=time.monotonic()-started)),flush=True)
-    q=compile_registered(m,graph,pop.numpy(),s.get("max_rounds",32),progress)
+    q=compile_registered(m,graph,pop.numpy(),s.get("max_rounds",32),progress,cut_depth=s.get("cut_depth"))
+    if s.get("cut_depth") is not None:
+        if "conductance_shadow" in m or "conductance_reference" in m:raise ValueError("current-only approximate lane")
+        from dashi.analysis.malecns_spike_defect_cut import pack_rows
+        q["center_packet"]=pack_rows(q["ptr"],q["dst"],q["weights"])
+        q["defect_packet"]=pack_rows(q["defect_ptr"],q["defect_dst"],q["defect_weights"])
+        q["cut_depth"]=s["cut_depth"]
     q.update(model_sha=s["model"]["sha256"],graph_sha=m["graph"]["sha256"],
         population_sha=s["population"]["sha256"],neuron_order_sha=s["neuron_order"]["sha256"],
         population_receipt_sha=s["population_receipt"]["sha256"],manifest_sha=a.manifest_sha,
@@ -38,5 +44,7 @@ def main():
     save(str(a.output),q)
     print(json.dumps(dict(classes=q["classes"],source_nodes=q["source_nodes"],source_edges=q["source_edges"],
         quotient_nodes=len(q["multiplicity"]),quotient_edges=len(q["weights"]),seconds=q["seconds"],
-        floating_point_certified=False)),flush=True)
+        floating_point_certified=False,stable=q["stable"],
+        hot_operator_bytes=sum(q[k]["bytes_after"] for k in ("center_packet","defect_packet")) if "center_packet" in q else None,
+        defect_edges=len(q["defect_weights"]) if "defect_weights" in q else 0)),flush=True)
 if __name__=="__main__":main()
