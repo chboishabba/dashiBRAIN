@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 from run_malecns_e8_teacher import sha,save
 from dashi.analysis.malecns_streaming_pod import gram_interval,gram_join,basis_interval,finish_basis
-from dashi.analysis.malecns_port_anchored_pod import build_anchors,rows,anchored_gram,anchored_coefficients,anchored_basis_rows
+from dashi.analysis.malecns_port_anchored_pod import build_anchors,rows,anchored_gram,anchored_coefficients,anchored_basis_rows,anchor_projection_error
 
 def load(p,h):
     if sha(p)!=h:raise ValueError("artifact bytes")
@@ -114,6 +114,10 @@ def main():
         if c["schema"]!="cns.pod.coeff.v1" or c["identity"]!=identity:raise ValueError("coeff identity")
         basis=finish_basis(read_parts("cns.pod.rows.v1"),n,a.rank,a.device,
             row_chunk=a.row_chunk,pivot_workspace_bytes=a.pivot_workspace_bytes)
+        if anchor is not None:
+            error=anchor_projection_error(basis["Q"],anchor,a.device,row_chunk=a.row_chunk)
+            if not error<=1e-5:raise ValueError("published FP32 port projection unpaid")
+            basis["anchor_projection_error"]=error
         out=dict(schema="cns.compact.basis.v1",source_sha=a.source_sha,
             snapshot_manifest_sha=a.bank_sha,rank=a.rank,basis=basis,coeff_sha=a.coeff_sha,parts_sha=sha(a.parts),
             anchors_sha=a.anchors_sha,ports_sha=port_sha,anchor_rank=0 if anchor is None else anchor["anchor_rank"],
