@@ -30,13 +30,15 @@ class SpikeSource:
             refractory=torch.zeros(self.n,device=self.w.device,dtype=torch.int32),
             ring=torch.zeros((self.delay+1,self.n),device=self.w.device,dtype=torch.bool))
 
-    def action(self,active,*,reversals=None):
+    def action(self,active,*,reversals=None,multiplicity=None):
         out=self.w.new_zeros(self.n)
         if reversals is not None:
             ep,en=reversals
             if not math.isfinite(ep) or not math.isfinite(en) or not en<0<ep:
                 raise ValueError('signed reversal potentials relative to rest')
             shunt=torch.zeros_like(out)
+        if multiplicity is not None and (multiplicity.shape!=active.shape or multiplicity.device!=active.device):
+            raise ValueError('active generator multiplicity')
         starts=self.ptr[active];lengths=self.ptr[active+1]-starts
         ends=lengths.cumsum(0);total=int(ends[-1]) if ends.numel() else 0
         for lo in range(0,total,self.chunk):
@@ -44,6 +46,7 @@ class SpikeSource:
             j=torch.searchsorted(ends,ix,right=True)
             e=starts[j]+ix-(ends-lengths)[j]
             w=self.w[e];dest=self.dst[e]
+            if multiplicity is not None:w=w*multiplicity[j]
             out.index_add_(0,dest,w)
             if reversals is not None:
                 shunt.index_add_(0,dest,torch.where(w>=0,w/ep,w/en))
