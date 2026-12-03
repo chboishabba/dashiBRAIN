@@ -89,6 +89,7 @@ def main():
                 source=ident,basis_sha=a.basis_sha,slab_manifest_sha=sha(a.slabs),
                 ports_sha=sha(a.ports),ports=ports,chart=chart,
                 anchors_sha=packet.get("anchors_sha"),anchor_rank=packet.get("anchor_rank",0),
+                nonlinear_field=packet.get("nonlinear_field","legacy_forced"),
                 source_parity=False,biological_equivalence=False))
     print(json.dumps(dict(stage=a.stage,seconds=time.monotonic()-t)),flush=True)
 
