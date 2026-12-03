@@ -36,7 +36,7 @@ def gpu():
     return torch.device("cuda:0")
 
 def engine(model,base,device):
-    if model["schema"]!="malecns.spike-model.v1" or not model.get("parameter_provenance") or not model.get("port_provenance"):
+    if model["schema"]!="malecns.spike-model.v1" or not all(model.get(k) for k in ("parameter_provenance","port_provenance","port_revision","clock_revision")):
         raise ValueError("registered model and engineered ports")
     q=torch.load(pin(base,model["graph"]),map_location="cpu",weights_only=True,mmap=True)
     if q["schema"]!="malecns.spike-csr.v1" or q["orientation"]!="pre_post":raise ValueError("anatomical carrier")
