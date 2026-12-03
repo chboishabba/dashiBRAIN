@@ -23,6 +23,7 @@ def main():
     p.add_argument("--start",type=int);p.add_argument("--stop",type=int)
     p.add_argument("--row-chunk",type=int,default=2048)
     p.add_argument("--max-columns",type=int,default=768)
+    p.add_argument("--nonlinear-field",choices=("unforced","legacy_forced"),default="unforced")
     p.add_argument("--max-interval-bytes",type=int,default=128*1024*1024)
     p.add_argument("--pivot-workspace-bytes",type=int,default=2*1024*1024*1024)
     p.add_argument("--device",default="cuda")
@@ -63,6 +64,11 @@ def main():
         embodied=v["schema"]=="malecns.teacher.embodied.v1"
         key=(v["schema"],v.get("trace_sha"),v["split"],v["index"])
         source_ok=(v.get("source_sha")==a.source_sha and v.get("source_replay") is True) if embodied else (v["schema"]=="malecns.teacher.addition.v1" and v.get("source_parity") is True)
+        if a.nonlinear_field=="unforced" and (not embodied or v.get("phi_unforced") is None):
+            raise ValueError("unforced embodied snapshots required; recapture legacy forced-only data")
+        if anchor is not None and embodied and v["ports_sha"]!=port_sha:
+            raise ValueError("snapshot and anchor port identity")
+        if a.nonlinear_field=="unforced":v=dict(v,phi=v["phi_unforced"])
         if (not source_ok or v["identity"]!=source["identity"]
                 or v["split"]!="train" or key in seen
                 or v["x"] is None or v["phi"] is None or v["x"].shape!=v["phi"].shape
@@ -70,7 +76,7 @@ def main():
         seen.add(key);bank.append(v);columns+=v["x"].shape[1]
     if not a.rank<=columns<=a.max_columns:raise ValueError("snapshot column budget")
     identity=dict(source_sha=a.source_sha,bank_sha=a.bank_sha,rank=a.rank,columns=columns,
-                  anchors_sha=a.anchors_sha,ports_sha=port_sha)
+                  anchors_sha=a.anchors_sha,ports_sha=port_sha,nonlinear_field=a.nonlinear_field)
     def read_parts(kind):
         for e in json.loads(Path(a.parts).read_text()):
             v=load(e["path"],e["sha256"])
@@ -110,7 +116,8 @@ def main():
             row_chunk=a.row_chunk,pivot_workspace_bytes=a.pivot_workspace_bytes)
         out=dict(schema="cns.compact.basis.v1",source_sha=a.source_sha,
             snapshot_manifest_sha=a.bank_sha,rank=a.rank,basis=basis,coeff_sha=a.coeff_sha,parts_sha=sha(a.parts),
-            anchors_sha=a.anchors_sha,ports_sha=port_sha,anchor_rank=0 if anchor is None else anchor["anchor_rank"])
+            anchors_sha=a.anchors_sha,ports_sha=port_sha,anchor_rank=0 if anchor is None else anchor["anchor_rank"],
+            nonlinear_field=a.nonlinear_field)
     save(a.output,out)
     print(json.dumps(dict(stage=a.stage,seconds=time.monotonic()-t)),flush=True)
 
