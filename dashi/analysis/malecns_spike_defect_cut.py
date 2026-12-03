@@ -56,7 +56,7 @@ class CurrentDefectCut:
         return s
 
     @torch.no_grad()
-    def step(self,s,drive):
+    def step(self,s,drive,*,history=None):
         e=self.center;t=s["tick"];ring=s["ring"];slot=t%len(ring)
         if drive.shape!=(e.n,) or drive.dtype!=e.w.dtype or drive.device!=e.w.device or not bool(torch.isfinite(drive).all()):
             raise ValueError("finite same sensory chart")
@@ -74,6 +74,9 @@ class CurrentDefectCut:
             ambiguous=int(bad.sum()),floating_point_certified=False)
         if bool(bad.any()):return None,bad.nonzero().flatten(),rec
         fired=free & (v>=e.threshold);keep=free & ~fired
+        if history is not None:
+            if history.tick!=t or history.n!=e.n:raise ValueError('same paid history')
+            history.append(ring[slot],keep)
         r=ring.clone();r[slot].zero_();r[(t+1+e.delay)%len(r)]|=fired
         return dict(tick=t+1,v=torch.where(keep,v,0.),g=e.b*g,
             v_radius=torch.where(keep,R,0.),g_radius=e.b*G,
