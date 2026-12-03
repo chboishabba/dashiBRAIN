@@ -2,12 +2,14 @@
 Finite synthetic graphs only, no physiological or native GPU promotion.
 """
 import numpy as np
+import pytest
 import torch
 from scipy.integrate import solve_ivp
 from dashi.analysis.malecns_spike_source import SpikeSource
-from dashi.analysis.malecns_conductance_shadow import ConductanceShadow
+from dashi.analysis.malecns_conductance_shadow import ConductanceShadow, ConductanceReference
 
-def test_conductance_shadow_against_independent_reference():
+@pytest.mark.parametrize('fine',[False,True])
+def test_conductance_shadow_against_independent_reference(fine):
     rng=np.random.default_rng(369)
     accepted=refused=0
     for case in range(8):
@@ -18,7 +20,8 @@ def test_conductance_shadow_against_independent_reference():
             z=np.flatnonzero(row);dst.extend(z);w.extend(row[z]);p.append(len(dst))
         e=SpikeSource(torch.tensor(p),torch.tensor(dst,dtype=torch.long),torch.tensor(w,dtype=torch.float64),
             dt=dt,tau_m=tm,tau_s=ts,threshold=7,delay_ticks=delay,refractory_ticks=ref,chunk=5)
-        sh=ConductanceShadow(e,reversals=(65.,-15.),guard_mv=1e-11)
+        sh=(ConductanceReference(e,reversals=(65.,-15.),guard_mv=1e-11,dt=dt,tau_m=tm,tau_s=ts,substeps=16)
+            if fine else ConductanceShadow(e,reversals=(65.,-15.),guard_mv=1e-11))
         s=sh.reset();v=np.zeros(n);g=np.zeros(n);q=np.zeros(n);r=np.zeros(n,dtype=int);queue={}
         Wq=np.where(A>=0,A/65.,A/-15.)
         for _ in range(120):
