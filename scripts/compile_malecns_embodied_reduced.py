@@ -59,29 +59,30 @@ def main():
         if packet["schema"]!="cns.compact.basis.v1" or packet["source_sha"]!=a.source_sha:
             raise ValueError("basis source mismatch")
         basis=packet["basis"];count=source["weights"].numel()
+        if not a.ports:raise ValueError("bind sensory addresses before compiling intervals")
+        ports=json.loads(Path(a.ports).read_text());ports_sha=sha(a.ports)
+        inv=torch.empty_like(order);inv[order]=torch.arange(order.numel())
+        def remap(ids):
+            if not ids or len(set(ids))!=len(ids) or any(type(i)is not int or not 0<=i<order.numel() for i in ids):
+                raise ValueError("source port address")
+            return inv[torch.tensor(ids)].tolist()
         if a.stage=="slab":
             if a.start is None or a.stop is None or not 0<=a.start<a.stop<=count:
                 raise ValueError("explicit source interval")
             value=sampled_edge_slab(source["rows"],source["cols"],source["weights"],
-                basis,a.start,a.stop,device=a.device,edge_chunk=a.edge_chunk)
+                basis,a.start,a.stop,device=a.device,edge_chunk=a.edge_chunk,sensors=remap(ports["sensors"]))
             save(a.output,dict(schema="cns.compact.slab.v1",source_sha=a.source_sha,
-                basis_sha=a.basis_sha,start=a.start,stop=a.stop,value=value))
+                basis_sha=a.basis_sha,ports_sha=ports_sha,start=a.start,stop=a.stop,value=value))
         else:
-            if not a.slabs or not a.ports:raise ValueError("cover manifest and ports")
-            ports=json.loads(Path(a.ports).read_text())
-            inv=torch.empty_like(order);inv[order]=torch.arange(order.numel())
-            def remap(ids):
-                if not ids or any(type(i)is not int or not 0<=i<order.numel() for i in ids):
-                    raise ValueError("source port address")
-                return inv[torch.tensor(ids)].tolist()
+            if not a.slabs:raise ValueError("cover manifest")
             def contributions():
                 for entry in json.loads(Path(a.slabs).read_text()):
                     s=load(entry["path"],entry["sha256"])
-                    if s["schema"]!="cns.compact.slab.v1" or s["source_sha"]!=a.source_sha or s["basis_sha"]!=a.basis_sha:
+                    if s["schema"]!="cns.compact.slab.v1" or s["source_sha"]!=a.source_sha or s["basis_sha"]!=a.basis_sha or s.get("ports_sha")!=ports_sha:
                         raise ValueError("slab identity")
                     yield s["start"],s["stop"],s["value"]
             chart=finish_chart(basis,contributions(),count,remap(ports["sensors"]),
-                [remap(g) for g in ports["motors"]],remap(ports["readback"]),device=a.device)
+                [remap(g) for g in ports["motors"]],remap(ports["readback"]),device=a.device,sensor_correction=True)
             save(a.output,dict(schema="cns.compact.embodied.v1",source_sha=a.source_sha,
                 source=ident,basis_sha=a.basis_sha,slab_manifest_sha=sha(a.slabs),
                 ports_sha=sha(a.ports),ports=ports,chart=chart,
