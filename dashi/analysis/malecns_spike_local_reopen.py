@@ -124,4 +124,6 @@ def promote(center,state,history,old,new,ptr,dst,weights,*,deadline=None):
     out=dict(tick=state["tick"],v=v,g=g,refractory=state["refractory"][j].clone(),ring=state["ring"][:,j].clone(),
         v_radius=torch.where(singleton,0.,state["v_radius"][j]+dv.abs()),
         g_radius=torch.where(singleton,0.,state["g_radius"][j]+dg.abs()))
-    return out,h
+    return out,h,dict(source_edges_scanned=len(dst),residual_terms=int(rows.nnz),
+        contraction_terms=int(rows.nnz)*history.tick,history_bytes=h.bytes,
+        old_blocks=len(ore),new_blocks=len(nre),floating_point_certified=False)
