@@ -30,16 +30,24 @@ class SpikeSource:
             refractory=torch.zeros(self.n,device=self.w.device,dtype=torch.int32),
             ring=torch.zeros((self.delay+1,self.n),device=self.w.device,dtype=torch.bool))
 
-    def action(self,active):
+    def action(self,active,*,reversals=None):
         out=self.w.new_zeros(self.n)
+        if reversals is not None:
+            ep,en=reversals
+            if not math.isfinite(ep) or not math.isfinite(en) or not en<0<ep:
+                raise ValueError('signed reversal potentials relative to rest')
+            shunt=torch.zeros_like(out)
         starts=self.ptr[active];lengths=self.ptr[active+1]-starts
         ends=lengths.cumsum(0);total=int(ends[-1]) if ends.numel() else 0
         for lo in range(0,total,self.chunk):
             ix=torch.arange(lo,min(lo+self.chunk,total),device=self.w.device)
             j=torch.searchsorted(ends,ix,right=True)
             e=starts[j]+ix-(ends-lengths)[j]
-            out.index_add_(0,self.dst[e],self.w[e])
-        return out,total
+            w=self.w[e];dest=self.dst[e]
+            out.index_add_(0,dest,w)
+            if reversals is not None:
+                shunt.index_add_(0,dest,torch.where(w>=0,w/ep,w/en))
+        return (out,total) if reversals is None else (out,total,shunt)
 
     @torch.no_grad()
     def step(self,s,drive):
