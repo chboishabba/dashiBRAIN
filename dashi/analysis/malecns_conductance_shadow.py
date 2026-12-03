@@ -31,6 +31,13 @@ class ConductanceShadow:
         s["q"]=torch.zeros_like(s["v"]);s["error"]=torch.zeros_like(s["v"])
         return s
 
+    def predict(self,s,drive,g,q):
+        e=self.source
+        v=e.a*s["v"]+e.k*g+(1-e.a)*drive
+        M=torch.maximum(s["v"].abs(),drive.abs()+g.abs())
+        bound=e.a*s["error"]+(1-e.a)*q*M
+        return v,bound
+
     @torch.no_grad()
     def step(self,s,drive):
         e=self.source;t=s["tick"];ring=s["ring"];slot=t%len(ring)
@@ -43,9 +50,7 @@ class ConductanceShadow:
         incoming,work,shunt=e.action(active,reversals=self.reversals)
         g=s["g"]+incoming;q=s["q"]+shunt
         free=s["refractory"]==0
-        v=e.a*s["v"]+e.k*g+(1-e.a)*drive
-        M=torch.maximum(s["v"].abs(),drive.abs()+g.abs())
-        bound=e.a*s["error"]+(1-e.a)*q*M
+        v,bound=self.predict(s,drive,g,q)
         margin=(v-e.threshold).abs()
         ambiguous=free & (margin<=bound+self.guard)
         if not all(bool(torch.isfinite(x).all()) for x in (v,bound,q)):
@@ -71,3 +76,37 @@ class ConductanceShadow:
         pos=(s["g"]-en*s["q"])/(ep-en)
         neg=(ep*s["q"]-s["g"])/(ep-en)
         return pos,neg
+
+
+class ConductanceReference(ConductanceShadow):
+    """Same event owner, fine voltage solve with frozen-channel substeps.
+
+    On a substep h, exact frozen linear evolution uses q_i,g_i at its
+    start. The true exponential-decay channel error is enclosed in real
+    arithmetic by exp(-h/tau_m)*r + (1-exp(-h/tau_m))*delta*
+    (q_i*M+abs(g_i)), delta=1-exp(-h/tau_s), and
+    M=max(abs(v_i),abs((g_i+u)/(1+q_i))).
+    Thus the fine lane can separate an inconclusive coarse margin without
+    claiming the fine state was recoverable from the coarse state alone.
+    Replay from reset or a previously saved FINE state; never seed from
+    a coarse shadow checkpoint as if it held a fine voltage.
+    """
+    def __init__(self,source,*,reversals,dt,tau_m,tau_s,substeps,guard_mv=0.):
+        super().__init__(source,reversals=reversals,guard_mv=guard_mv)
+        if (type(substeps)is not int or not 1<=substeps<=256
+                or any(not math.isfinite(x) or x<=0 for x in (dt,tau_m,tau_s))
+                or math.exp(-dt/tau_m)!=source.a or math.exp(-dt/tau_s)!=source.b):
+            raise ValueError("same registered fine and coarse clock")
+        self.substeps=substeps;self.hm=dt/(substeps*tau_m);self.hs=dt/(substeps*tau_s)
+        self.a0=math.exp(-self.hm);self.delta=-math.expm1(-self.hs)
+
+    def predict(self,s,drive,g,q):
+        v=s["v"];r=s["error"]
+        for i in range(self.substeps):
+            decay=math.exp(-i*self.hs);gi=g*decay;qi=q*decay
+            target=(drive+gi)/(1+qi)
+            M=torch.maximum(v.abs(),target.abs())
+            frac=-torch.expm1(-(1+qi)*self.hm)
+            v=v+frac*(target-v)
+            r=self.a0*r+(1-self.a0)*self.delta*(qi*M+gi.abs())
+        return v,r
