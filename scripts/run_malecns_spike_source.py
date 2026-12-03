@@ -7,7 +7,7 @@ import argparse,json,math,time
 from pathlib import Path
 import torch
 from dashi.io.malecns_loader import load_malecns_graph
-from dashi.analysis.malecns_spike_source import SpikeSource
+from dashi.analysis.malecns_spike_source import SpikeSource, registered_engine
 from dashi.analysis.malecns_conductance_shadow import ConductanceShadow, ConductanceReference
 from scripts.run_malecns_e8_teacher import sha,save
 
@@ -37,23 +37,8 @@ def gpu():
     return torch.device("cuda:0")
 
 def engine(model,base,device):
-    if model["schema"]!="malecns.spike-model.v1" or not all(model.get(k) for k in ("parameter_provenance","port_provenance","port_revision","clock_revision")):
-        raise ValueError("registered model and engineered ports")
     q=torch.load(pin(base,model["graph"]),map_location="cpu",weights_only=True,mmap=True)
-    if q["schema"]!="malecns.spike-csr.v1" or q["orientation"]!="pre_post":raise ValueError("anatomical carrier")
-    if not math.isfinite(model["synapse_mv"]) or model["synapse_mv"]<=0:raise ValueError("synapse scale")
-    w=q["counts"].to(device)*model["synapse_mv"]
-    e=SpikeSource(q["ptr"].to(device),q["dst"].to(device),w,**model["lif"])
-    ids=q["ids"];lookup={v:i for i,v in enumerate(ids)}
-    if len(lookup)!=e.n:raise ValueError("neuron identity")
-    ports=model["ports"];sensor_dim=model["sensor_dim"]
-    if type(sensor_dim)is not int or sensor_dim<1 or not ports:raise ValueError("explicit sensory port")
-    addresses=[];features=[];gains=[]
-    for p in ports:
-        if p["neuron_id"] not in lookup or type(p["feature"])is not int or not 0<=p["feature"]<sensor_dim or not math.isfinite(p["gain_mv"]):
-            raise ValueError("attributed local drive")
-        addresses.append(lookup[p["neuron_id"]]);features.append(p["feature"]);gains.append(p["gain_mv"])
-    return e,torch.tensor(addresses,device=device),torch.tensor(features,device=device),w.new_tensor(gains),ids
+    return registered_engine(model,q,device)
 
 def run(s,base,manifest_sha,out,parent,parent_sha,max_ticks,soft):
     started=time.monotonic()
